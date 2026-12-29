@@ -90,23 +90,7 @@ QueueFlow/
 └── README.md
 ```
 
-### Customer Interface
 
-![QueueFlow Homepage](screenshots/homepage.png)
-
-### Token Generation
-
-![Token Generation](screenshots/token-generation.png)
-
-### Admin Dashboard
-
-![Admin Dashboard](screenshots/admin-dashboard.png)
-
-### Queue Management
-
-![Queue Management](screenshots/queue-management.png)
-
----
 
 ## 💻 How to Run the Project
 
