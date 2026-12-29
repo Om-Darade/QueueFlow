@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QueueFlow — Smart Queue Management</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0d12;
+      --surface: #111520;
+      --surface2: #171d2e;
+      --border: rgba(255,255,255,0.07);
+      --accent: #00e5a0;
+      --accent2: #0066ff;
+      --warn: #ff6b35;
+      --text: #e8eaf0;
+      --muted: #6b7280;
+      --token-glow: 0 0 40px rgba(0,229,160,0.25);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── BG Grid ─── */
+    body::before {
+      content:'';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ─── NAV ─── */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; height: 64px;
+      background: rgba(10,13,18,0.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800; font-size: 1.2rem;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .nav-tabs { display: flex; gap: 4px; }
+    .nav-tab {
+      padding: 6px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+      cursor: pointer; border: none; background: transparent; color: var(--muted);
+      transition: all 0.2s;
+    }
+    .nav-tab:hover { color: var(--text); background: var(--surface2); }
+    .nav-tab.active { color: var(--accent); background: rgba(0,229,160,0.1); }
+    .nav-right { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+
+    /* ─── PAGES ─── */
+    .page { display: none; animation: fadeIn 0.3s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ─── HOME PAGE ─── */
+    .hero {
+      padding: 4rem 2rem 2rem;
+      max-width: 1100px; margin: 0 auto;
+      position: relative; z-index: 1;
+    }
+    .hero-header { margin-bottom: 3rem; text-align: center; }
+    .tag-line {
+      font-family: 'DM Mono', monospace; font-size: 0.75rem;
+      color: var(--accent); letter-spacing: 0.15em; text-transform: uppercase;
+      margin-bottom: 1rem; display: inline-block;
+      padding: 4px 12px; border: 1px solid rgba(0,229,160,0.3); border-radius: 20px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif; font-weight: 800;
+      font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.1;
+      margin-bottom: 1rem;
+    }
+    h1 span { color: var(--accent); }
+    .hero-sub { color: var(--muted); font-size: 1rem; max-width: 500px; margin: 0 auto; }
+
+    /* ─── LIVE STATUS BAR ─── */
+    .status-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+      margin-bottom: 3rem;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.5rem;
+      position: relative; overflow: hidden;
+      transition: border-color 0.3s;
+    }
+    .stat-card:hover { border-color: rgba(0,229,160,0.3); }
+    .stat-card::before {
+      content:''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      opacity: 0;  transition: opacity 0.3s;
+    }
+    .stat-card:hover::before { opacity: 1; }
+    .stat-label { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+    .stat-value {
+      font-family: 'Syne', sans-serif; font-weight: 800;
+      font-size: 2.5rem; line-height: 1;
+      background: linear-gradient(135deg, var(--accent), #00b8ff);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .stat-value.warn { background: linear-gradient(135deg, var(--warn), #ffb800); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .stat-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+    /* ─── MAIN GRID ─── */
+    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+
+    /* ─── CARD ─── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 2rem;
+    }
+    .card-title {
+      font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.1rem;
+      margin-bottom: 1.5rem; display: flex; align-items: center; gap: 8px;
+    }
+    .card-title .icon { font-size: 1.2rem; }
+
+    /* ─── FORM ─── */
+    .form-group { margin-bottom: 1.2rem; }
+    label { display: block; font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.05em; }
+    input, select {
+      width: 100%; padding: 12px 14px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 0.9rem;
+      transition: border-color 0.2s, box-shadow 0.2s; outline: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,160,0.1);
+    }
+    input::placeholder { color: var(--muted); }
+
+    .btn {
+      width: 100%; padding: 13px; border-radius: 12px; border: none;
+      font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem;
+      cursor: pointer; transition: all 0.2s; letter-spacing: 0.02em;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #00c5e8);
+      color: #0a0d12;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,229,160,0.3); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-warn {
+      background: linear-gradient(135deg, var(--warn), #ffb800);
+      color: #0a0d12;
+    }
+    .btn-warn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(255,107,53,0.3); }
+    .btn-outline {
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ─── TOKEN TICKET ─── */
+    .ticket-container { display: none; margin-top: 1.5rem; }
+    .ticket-container.show { display: block; animation: ticketReveal 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes ticketReveal { from{opacity:0;transform:scale(0.8) rotateX(-10deg)} to{opacity:1;transform:scale(1) rotateX(0)} }
+
+    .ticket {
+      background: var(--surface2);
+      border: 1px solid rgba(0,229,160,0.3);
+      border-radius: 16px; padding: 1.5rem;
+      text-align: center; position: relative; overflow: hidden;
+      box-shadow: var(--token-glow);
+    }
+    .ticket::before {
+      content: ''; position: absolute; top: -50%; left: -50%;
+      width: 200%; height: 200%;
+      background: radial-gradient(circle at 50% 50%, rgba(0,229,160,0.05) 0%, transparent 70%);
+    }
+    .ticket-header { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.2em; margin-bottom: 0.5rem; }
+    .ticket-number {
+      font-family: 'Syne', sans-serif; font-weight: 800;
+      font-size: 4rem; line-height: 1;
+      background: linear-gradient(135deg, var(--accent), #00c5e8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .ticket-name { font-size: 0.95rem; color: var(--text); margin: 8px 0 4px; }
+    .ticket-wait { font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--muted); }
+    .ticket-divider { margin: 1rem 0; border: none; border-top: 1px dashed var(--border); }
+    .ticket-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); font-family: 'DM Mono', monospace; }
+
+    /* ─── QUEUE LIST ─── */
+    .queue-list { display: flex; flex-direction: column; gap: 8px; max-height: 400px; overflow-y: auto; padding-right: 4px; }
+    .queue-list::-webkit-scrollbar { width: 4px; }
+    .queue-list::-webkit-scrollbar-track { background: var(--bg); }
+    .queue-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .queue-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 14px; border-radius: 12px;
+      background: var(--bg); border: 1px solid var(--border);
+      transition: all 0.3s; position: relative;
+    }
+    .queue-item.serving {
+      border-color: var(--accent); background: rgba(0,229,160,0.05);
+      box-shadow: 0 0 20px rgba(0,229,160,0.1);
+    }
+    .queue-item.serving::before {
+      content: 'NOW SERVING'; position: absolute; top: -10px; right: 12px;
+      font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.1em;
+      background: var(--accent); color: var(--bg); padding: 2px 8px; border-radius: 4px; font-weight: 500;
+    }
+    .q-token {
+      font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.2rem;
+      min-width: 44px; text-align: center;
+      color: var(--accent);
+    }
+    .q-token.muted { color: var(--muted); }
+    .q-info { flex: 1; }
+    .q-name { font-weight: 500; font-size: 0.9rem; }
+    .q-phone { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--muted); }
+    .q-wait { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--muted); text-align: right; }
+    .q-badge {
+      font-size: 0.65rem; padding: 2px 8px; border-radius: 20px;
+      font-family: 'DM Mono', monospace;
+    }
+    .badge-serving { background: rgba(0,229,160,0.15); color: var(--accent); }
+    .badge-waiting { background: rgba(107,114,128,0.15); color: var(--muted); }
+    .badge-priority { background: rgba(255,107,53,0.15); color: var(--warn); }
+    .badge-done { background: rgba(107,114,128,0.1); color: #374151; text-decoration: line-through; }
+
+    .empty-state { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.9rem; }
+    .empty-icon { font-size: 2rem; margin-bottom: 0.5rem; }
+
+    /* ─── ADMIN PAGE ─── */
+    .admin-container { max-width: 900px; margin: 0 auto; padding: 3rem 2rem; position: relative; z-index: 1; }
+    .admin-header { margin-bottom: 2rem; }
+    .admin-header h2 { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.8rem; }
+    .admin-header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    .login-card {
+      max-width: 400px; margin: 6rem auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2.5rem;
+      text-align: center;
+    }
+    .login-card h2 { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.5rem; margin-bottom: 0.5rem; }
+    .login-card p { color: var(--muted); font-size: 0.85rem; margin-bottom: 2rem; }
+
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+
+    .action-btn-group { display: flex; flex-direction: column; gap: 10px; }
+    .btn-lg { padding: 16px; font-size: 1rem; }
+
+    .current-serving-display {
+      text-align: center; padding: 2rem;
+      background: var(--bg); border: 1px solid rgba(0,229,160,0.2); border-radius: 16px;
+      margin-bottom: 1.5rem;
+    }
+    .csd-label { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 8px; }
+    .csd-num {
+      font-family: 'Syne', sans-serif; font-weight: 800; font-size: 5rem; line-height: 1;
+      background: linear-gradient(135deg, var(--accent), #00c5e8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .csd-name { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    .stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 1.5rem; }
+    .mini-stat { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; text-align: center; }
+    .mini-stat .val { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.5rem; color: var(--accent); }
+    .mini-stat .lbl { font-size: 0.7rem; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 2px; }
+
+    .cancel-btn {
+      background: transparent; border: 1px solid rgba(255,107,53,0.3);
+      color: var(--warn); border-radius: 6px; padding: 4px 10px;
+      font-size: 0.7rem; cursor: pointer; transition: all 0.2s;
+      font-family: 'DM Mono', monospace;
+    }
+    .cancel-btn:hover { background: rgba(255,107,53,0.1); }
+
+    .notification {
+      position: fixed; bottom: 2rem; right: 2rem; z-index: 999;
+      background: var(--surface); border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 12px; padding: 1rem 1.5rem;
+      font-size: 0.85rem; max-width: 300px;
+      transform: translateX(calc(100% + 2rem));
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .notification.show { transform: translateX(0); }
+    .notification.error { border-left-color: var(--warn); }
+    .notif-title { font-weight: 600; margin-bottom: 3px; }
+    .notif-msg { color: var(--muted); font-size: 0.8rem; }
+
+    /* ─── TOAST FOR SERVED ─── */
+    .served-flash {
+      position: fixed; inset: 0; z-index: 500; pointer-events: none;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .served-flash.show { opacity: 1; }
+    .served-flash-inner {
+      font-family: 'Syne', sans-serif; font-weight: 800; font-size: 5rem;
+      color: var(--accent); text-shadow: 0 0 60px rgba(0,229,160,0.5);
+      transform: scale(0.5);
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .served-flash.show .served-flash-inner { transform: scale(1); }
+
+    /* ─── PRIORITY BADGE ─── */
+    .priority-toggle {
+      display: flex; gap: 8px; margin-bottom: 1.2rem;
+    }
+    .priority-opt {
+      flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--muted); text-align: center;
+      cursor: pointer; transition: all 0.2s; font-size: 0.8rem;
+    }
+    .priority-opt.selected { border-color: var(--accent); color: var(--accent); background: rgba(0,229,160,0.08); }
+    .priority-opt.selected.warn { border-color: var(--warn); color: var(--warn); background: rgba(255,107,53,0.08); }
+
+    /* ─── RESPONSIVE ─── */
+    @media (max-width: 700px) {
+      .status-bar, .main-grid, .admin-grid { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(3,1fr); }
+      h1 { font-size: 2rem; }
+    }
+
+    .shimmer {
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+  </style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-logo"><div class="logo-dot"></div>QueueFlow</div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="showPage('home')">Home</button>
+    <button class="nav-tab" onclick="showPage('admin')">Admin</button>
+  </div>
+  <div class="nav-right"><div class="live-dot"></div>LIVE</div>
+</nav>
+
+<!-- Flash overlay -->
+<div class="served-flash" id="servedFlash">
+  <div class="served-flash-inner" id="servedFlashNum"></div>
+</div>
+
+<!-- ─── HOME PAGE ─── -->
+<div class="page active" id="page-home">
+  <div class="hero">
+    <div class="hero-header">
+      <div class="tag-line">Smart Queue System</div>
+      <h1>Skip the wait,<br><span>not the queue.</span></h1>
+      <p class="hero-sub">Book your token online and arrive just in time. No more crowded waiting rooms.</p>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <div class="stat-card">
+        <div class="stat-label">Now Serving</div>
+        <div class="stat-value" id="nowServingHome">—</div>
+        <div class="stat-sub">Current token</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">People Waiting</div>
+        <div class="stat-value warn" id="waitingCount">0</div>
+        <div class="stat-sub">In queue</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Avg Wait Time</div>
+        <div class="stat-value" id="avgWaitTime">0m</div>
+        <div class="stat-sub">Per token</div>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- Book Token -->
+      <div class="card">
+        <div class="card-title"><span class="icon">🎫</span> Book Your Token</div>
+        <div class="form-group">
+          <label>FULL NAME</label>
+          <input type="text" id="userName" placeholder="e.g. Aarav Mehta" maxlength="50"/>
+        </div>
+        <div class="form-group">
+          <label>PHONE NUMBER</label>
+          <input type="tel" id="userPhone" placeholder="e.g. 9876543210" maxlength="15"/>
+        </div>
+        <div class="form-group">
+          <label>SERVICE TYPE</label>
+          <select id="serviceType">
+            <option value="General">General Enquiry</option>
+            <option value="Billing">Billing / Payment</option>
+            <option value="Support">Technical Support</option>
+            <option value="Document">Document Processing</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>TOKEN PRIORITY</label>
+          <div class="priority-toggle">
+            <div class="priority-opt selected" onclick="setPriority(this,'Normal')">🟢 Normal</div>
+            <div class="priority-opt warn" onclick="setPriority(this,'Priority')">🔴 Priority</div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="bookToken()">Generate My Token →</button>
+
+        <!-- Ticket -->
+        <div class="ticket-container" id="ticketContainer">
+          <div class="ticket">
+            <div class="ticket-header">Your Queue Token</div>
+            <div class="ticket-number" id="ticketNum">T001</div>
+            <div class="ticket-name" id="ticketName">—</div>
+            <div class="ticket-wait" id="ticketWait">Est. wait: —</div>
+            <hr class="ticket-divider"/>
+            <div class="ticket-meta">
+              <span id="ticketService">—</span>
+              <span id="ticketTime">—</span>
+            </div>
+          </div>
+          <button class="btn btn-outline" style="margin-top:10px;font-size:0.8rem;padding:9px" onclick="cancelMyToken()">Cancel My Token</button>
+        </div>
+      </div>
+
+      <!-- Live Queue -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📋</span> Live Queue <span style="margin-left:auto;font-family:'DM Mono';font-size:0.7rem;color:var(--muted)" id="queueCountBadge">0 tokens</span></div>
+        <div class="queue-list" id="queueList">
+          <div class="empty-state"><div class="empty-icon">🎉</div>Queue is empty right now</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── ADMIN PAGE ─── -->
+<div class="page" id="page-admin">
+  <!-- Login -->
+  <div id="adminLogin">
+    <div class="login-card">
+      <h2>Admin Access</h2>
+      <p>Enter credentials to manage the queue</p>
+      <div class="form-group">
+        <label>USERNAME</label>
+        <input type="text" id="adminUser" placeholder="admin"/>
+      </div>
+      <div class="form-group">
+        <label>PASSWORD</label>
+        <input type="password" id="adminPass" placeholder="••••••••"/>
+      </div>
+      <button class="btn btn-primary" onclick="adminLogin()">Sign In →</button>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="adminDashboard" style="display:none">
+    <div class="admin-container">
+      <div class="admin-header">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <h2>Admin Dashboard</h2>
+            <p>Manage queue and serve tokens</p>
+          </div>
+          <button class="btn btn-outline" style="width:auto;padding:8px 16px;font-size:0.8rem" onclick="adminLogout()">Logout</button>
+        </div>
+      </div>
+
+      <!-- Stats row -->
+      <div class="stats-row">
+        <div class="mini-stat"><div class="val" id="adTotal">0</div><div class="lbl">TOTAL TODAY</div></div>
+        <div class="mini-stat"><div class="val" id="adWaiting">0</div><div class="lbl">WAITING</div></div>
+        <div class="mini-stat"><div class="val" id="adServed">0</div><div class="lbl">SERVED</div></div>
+      </div>
+
+      <div class="admin-grid">
+        <!-- Controls -->
+        <div class="card">
+          <div class="card-title"><span class="icon">⚡</span> Queue Controls</div>
+          <div class="current-serving-display">
+            <div class="csd-label">Currently Serving</div>
+            <div class="csd-num" id="adminCurrentToken">—</div>
+            <div class="csd-name" id="adminCurrentName">No one being served</div>
+          </div>
+          <div class="action-btn-group">
+            <button class="btn btn-primary btn-lg" onclick="nextToken()">▶ Call Next Token</button>
+            <button class="btn btn-warn btn-lg" onclick="callPriority()">🔴 Call Priority Token</button>
+            <button class="btn btn-outline btn-lg" onclick="resetQueue()">↺ Reset Queue</button>
+          </div>
+        </div>
+
+        <!-- Admin Queue List -->
+        <div class="card">
+          <div class="card-title"><span class="icon">📊</span> Full Queue</div>
+          <div class="queue-list" id="adminQueueList">
+            <div class="empty-state"><div class="empty-icon">✅</div>Queue is empty</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Notification -->
+<div class="notification" id="notification">
+  <div class="notif-title" id="notifTitle"></div>
+  <div class="notif-msg" id="notifMsg"></div>
+</div>
+
+<script>
+  // ─── STATE ───────────────────────────────────────────────────────
+  let state = {
+    queue: [],          // {token, name, phone, service, priority, status, bookedAt}
+    currentToken: null,
+    nextTokenNum: 1,
+    servedCount: 0,
+    myToken: null,
+    selectedPriority: 'Normal',
+    adminLoggedIn: false
+  };
+
+  const AVG_MINS_PER_TOKEN = 5;
+
+  // ─── UTILS ───────────────────────────────────────────────────────
+  function padToken(n) { return 'T' + String(n).padStart(3, '0'); }
+  function now() { return new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'}); }
+
+  function notify(title, msg, isError=false) {
+    const el = document.getElementById('notification');
+    el.classList.toggle('error', isError);
+    document.getElementById('notifTitle').textContent = title;
+    document.getElementById('notifMsg').textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 3500);
+  }
+
+  function flashToken(num) {
+    const fl = document.getElementById('servedFlash');
+    document.getElementById('servedFlashNum').textContent = num;
+    fl.classList.add('show');
+    setTimeout(() => fl.classList.remove('show'), 1200);
+  }
+
+  function setPriority(el, val) {
+    document.querySelectorAll('.priority-opt').forEach(o => o.classList.remove('selected'));
+    el.classList.add('selected');
+    state.selectedPriority = val;
+  }
+
+  // ─── BOOK TOKEN ──────────────────────────────────────────────────
+  function bookToken() {
+    const name = document.getElementById('userName').value.trim();
+    const phone = document.getElementById('userPhone').value.trim();
+    const service = document.getElementById('serviceType').value;
+
+    if (!name) { notify('Missing Info', 'Please enter your name.', true); return; }
+    if (!phone || !/^\d{7,15}$/.test(phone)) { notify('Invalid Phone', 'Enter a valid phone number.', true); return; }
+
+    const token = {
+      id: Date.now(),
+      tokenNum: state.nextTokenNum++,
+      token: padToken(state.nextTokenNum - 1),
+      name, phone, service,
+      priority: state.selectedPriority,
+      status: 'waiting',
+      bookedAt: now()
+    };
+
+    if (state.selectedPriority === 'Priority') {
+      const firstNormal = state.queue.findIndex(q => q.priority === 'Normal' && q.status === 'waiting');
+      if (firstNormal === -1) state.queue.push(token);
+      else state.queue.splice(firstNormal, 0, token);
+    } else {
+      state.queue.push(token);
+    }
+
+    state.myToken = token;
+
+    // Show ticket
+    const waitPos = state.queue.filter(q => q.status === 'waiting').findIndex(q => q.id === token.id);
+    const waitMins = waitPos * AVG_MINS_PER_TOKEN;
+
+    document.getElementById('ticketNum').textContent = token.token;
+    document.getElementById('ticketName').textContent = token.name;
+    document.getElementById('ticketWait').textContent = `Est. wait: ~${waitMins} mins`;
+    document.getElementById('ticketService').textContent = token.service;
+    document.getElementById('ticketTime').textContent = token.bookedAt;
+
+    document.getElementById('ticketContainer').classList.add('show');
+
+    // Clear form
+    document.getElementById('userName').value = '';
+    document.getElementById('userPhone').value = '';
+
+    notify('Token Booked!', `Your token is ${token.token}. Est. wait ~${waitMins} mins.`);
+    renderAll();
+    mockSMSNotification(token);
+  }
+
+  function cancelMyToken() {
+    if (!state.myToken) return;
+    const idx = state.queue.findIndex(q => q.id === state.myToken.id);
+    if (idx !== -1 && state.queue[idx].status !== 'serving') {
+      state.queue.splice(idx, 1);
+      state.myToken = null;
+      document.getElementById('ticketContainer').classList.remove('show');
+      notify('Token Cancelled', 'Your token has been removed from the queue.');
+      renderAll();
+    } else {
+      notify('Cannot Cancel', 'Your token is currently being served.', true);
+    }
+  }
+
+  function mockSMSNotification(token) {
+    console.log(`[SMS/WhatsApp Mock] To: ${token.phone} | Msg: "Hi ${token.name}! Your queue token is ${token.token} for ${token.service}. Current wait: ~${state.queue.filter(q=>q.status==='waiting').length * AVG_MINS_PER_TOKEN} mins. - QueueFlow"`);
+  }
+
+  // ─── ADMIN ───────────────────────────────────────────────────────
+  function adminLogin() {
+    const u = document.getElementById('adminUser').value;
+    const p = document.getElementById('adminPass').value;
+    if (u === 'admin' && p === 'admin123') {
+      state.adminLoggedIn = true;
+      document.getElementById('adminLogin').style.display = 'none';
+      document.getElementById('adminDashboard').style.display = 'block';
+      renderAll();
+    } else {
+      notify('Login Failed', 'Invalid credentials. Try admin / admin123', true);
+    }
+  }
+
+  function adminLogout() {
+    state.adminLoggedIn = false;
+    document.getElementById('adminLogin').style.display = 'block';
+    document.getElementById('adminDashboard').style.display = 'none';
+  }
+
+  function nextToken() {
+    // Mark current as done
+    if (state.currentToken) {
+      const idx = state.queue.findIndex(q => q.id === state.currentToken.id);
+      if (idx !== -1) state.queue[idx].status = 'done';
+      state.servedCount++;
+    }
+    // Find next waiting
+    const next = state.queue.find(q => q.status === 'waiting');
+    if (!next) {
+      state.currentToken = null;
+      notify('Queue Empty', 'No more tokens in the queue.');
+    } else {
+      next.status = 'serving';
+      state.currentToken = next;
+      flashToken(next.token);
+      notify('Next Token', `Now calling ${next.token} — ${next.name}`);
+    }
+    renderAll();
+  }
+
+  function callPriority() {
+    const priorityToken = state.queue.find(q => q.status === 'waiting' && q.priority === 'Priority');
+    if (!priorityToken) { notify('No Priority Tokens', 'No priority tokens in queue.', true); return; }
+
+    if (state.currentToken) {
+      const idx = state.queue.findIndex(q => q.id === state.currentToken.id);
+      if (idx !== -1) state.queue[idx].status = 'done';
+      state.servedCount++;
+    }
+
+    priorityToken.status = 'serving';
+    state.currentToken = priorityToken;
+    flashToken(priorityToken.token);
+    notify('Priority Token', `Calling priority token ${priorityToken.token} — ${priorityToken.name}`);
+    renderAll();
+  }
+
+  function adminCancelToken(id) {
+    const idx = state.queue.findIndex(q => q.id === id);
+    if (idx !== -1) {
+      if (state.queue[idx].status === 'serving') {
+        state.currentToken = null;
+      }
+      state.queue.splice(idx, 1);
+      notify('Token Removed', 'Token cancelled from admin panel.');
+      renderAll();
+    }
+  }
+
+  function resetQueue() {
+    if (!confirm('Reset entire queue? This cannot be undone.')) return;
+    state.queue = [];
+    state.currentToken = null;
+    state.nextTokenNum = 1;
+    state.servedCount = 0;
+    state.myToken = null;
+    document.getElementById('ticketContainer').classList.remove('show');
+    notify('Queue Reset', 'All tokens have been cleared.');
+    renderAll();
+  }
+
+  // ─── RENDER ──────────────────────────────────────────────────────
+  function renderAll() {
+    const waiting = state.queue.filter(q => q.status === 'waiting');
+    const serving = state.queue.filter(q => q.status === 'serving');
+    const done = state.queue.filter(q => q.status === 'done');
+
+    // Home stats
+    const currentNum = state.currentToken ? state.currentToken.token : '—';
+    document.getElementById('nowServingHome').textContent = currentNum;
+    document.getElementById('waitingCount').textContent = waiting.length;
+    document.getElementById('avgWaitTime').textContent = `${AVG_MINS_PER_TOKEN}m`;
+    document.getElementById('queueCountBadge').textContent = `${waiting.length + serving.length} tokens`;
+
+    // Home queue list
+    const ql = document.getElementById('queueList');
+    const visibleQueue = state.queue.filter(q => q.status !== 'done');
+    if (visibleQueue.length === 0) {
+      ql.innerHTML = '<div class="empty-state"><div class="empty-icon">🎉</div>Queue is empty right now</div>';
+    } else {
+      ql.innerHTML = visibleQueue.map((t, i) => {
+        const pos = waiting.findIndex(q => q.id === t.id);
+        const waitMins = pos >= 0 ? pos * AVG_MINS_PER_TOKEN : 0;
+        const isMe = state.myToken && t.id === state.myToken.id;
+        return `<div class="queue-item ${t.status === 'serving' ? 'serving' : ''}" style="${isMe ? 'border-color:rgba(0,102,255,0.4);background:rgba(0,102,255,0.05)' : ''}">
+          <div class="q-token ${t.status !== 'serving' ? '' : ''}">${t.token}</div>
+          <div class="q-info">
+            <div class="q-name">${t.name} ${isMe ? '(You)' : ''} ${t.priority === 'Priority' ? '🔴' : ''}</div>
+            <div class="q-phone">${t.service}</div>
+          </div>
+          <div>
+            <span class="q-badge ${t.status === 'serving' ? 'badge-serving' : t.priority === 'Priority' ? 'badge-priority' : 'badge-waiting'}">
+              ${t.status === 'serving' ? 'Serving' : t.priority === 'Priority' ? 'Priority' : `~${waitMins}m`}
+            </span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // Update my ticket wait time if still waiting
+    if (state.myToken) {
+      const myPos = waiting.findIndex(q => q.id === state.myToken.id);
+      if (myPos >= 0) {
+        document.getElementById('ticketWait').textContent = `Est. wait: ~${myPos * AVG_MINS_PER_TOKEN} mins`;
+      } else if (serving.find(q => q.id === state.myToken.id)) {
+        document.getElementById('ticketWait').textContent = `🟢 You are being served now!`;
+      }
+    }
+
+    // Admin
+    if (state.adminLoggedIn) {
+      document.getElementById('adTotal').textContent = state.queue.length + done.length;
+      document.getElementById('adWaiting').textContent = waiting.length;
+      document.getElementById('adServed').textContent = state.servedCount;
+
+      document.getElementById('adminCurrentToken').textContent = state.currentToken ? state.currentToken.token : '—';
+      document.getElementById('adminCurrentName').textContent = state.currentToken ? `${state.currentToken.name} · ${state.currentToken.service}` : 'No one being served';
+
+      const aql = document.getElementById('adminQueueList');
+      const allVisible = state.queue.filter(q => q.status !== 'done');
+      if (allVisible.length === 0) {
+        aql.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div>Queue is empty</div>';
+      } else {
+        aql.innerHTML = allVisible.map(t => `
+          <div class="queue-item ${t.status === 'serving' ? 'serving' : ''}">
+            <div class="q-token">${t.token}</div>
+            <div class="q-info">
+              <div class="q-name">${t.name} ${t.priority === 'Priority' ? '🔴' : ''}</div>
+              <div class="q-phone">${t.phone} · ${t.service}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+              <span class="q-badge ${t.status==='serving'?'badge-serving':t.priority==='Priority'?'badge-priority':'badge-waiting'}">
+                ${t.status === 'serving' ? 'Serving' : t.status}
+              </span>
+              ${t.status !== 'serving' ? `<button class="cancel-btn" onclick="adminCancelToken(${t.id})">Remove</button>` : ''}
+            </div>
+          </div>`).join('');
+      }
+    }
+  }
+
+  // ─── PAGE NAV ────────────────────────────────────────────────────
+  function showPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    document.querySelectorAll('.nav-tab').forEach(t => {
+      if (t.textContent.toLowerCase().includes(name)) t.classList.add('active');
+    });
+  }
+
+  // ─── POLLING SIMULATION (near real-time) ─────────────────────────
+  // In production: replace with SSE/WebSocket or setInterval → fetch('/api/status')
+  setInterval(() => {
+    renderAll(); // Re-render every 3s (simulates polling)
+  }, 3000);
+
+  // ─── SEED DEMO DATA ──────────────────────────────────────────────
+  function seedDemo() {
+    const demos = [
+      {name:'Priya Sharma', phone:'9876541100', service:'General', priority:'Normal'},
+      {name:'Rohan Verma', phone:'9811223344', service:'Billing', priority:'Priority'},
+      {name:'Anita Patel', phone:'9912345678', service:'Support', priority:'Normal'},
+    ];
+    demos.forEach(d => {
+      const t = {
+        id: Date.now() + Math.random(),
+        tokenNum: state.nextTokenNum++,
+        token: padToken(state.nextTokenNum - 1),
+        name: d.name, phone: d.phone, service: d.service,
+        priority: d.priority, status: 'waiting', bookedAt: now()
+      };
+      state.queue.push(t);
+    });
+    renderAll();
+  }
+
+  // Init
+  seedDemo();
+</script>
+</body>
+</html>
